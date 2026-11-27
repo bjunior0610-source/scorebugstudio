@@ -1,0 +1,44 @@
+name: Build Scorebug Studio for Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Get project files
+        uses: actions/checkout@v4
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Extract project ZIP
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem -Path . -Filter "*.zip" | Select-Object -First 1
+          if (!$zip) { throw "Project ZIP not found in repository." }
+          Expand-Archive -Path $zip.FullName -DestinationPath "$env:RUNNER_TEMP\scorebug" -Force
+          $pkg = Get-ChildItem "$env:RUNNER_TEMP\scorebug" -Filter "package.json" -Recurse | Select-Object -First 1
+          if (!$pkg) { throw "package.json not found inside ZIP." }
+          "PROJECT_DIR=$($pkg.Directory.FullName)" >> $env:GITHUB_ENV
+
+      - name: Install dependencies
+        run: npm install
+        working-directory: ${{ env.PROJECT_DIR }}
+
+      - name: Build Windows installer
+        run: npx electron-builder --win nsis
+        working-directory: ${{ env.PROJECT_DIR }}
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Scorebug-Studio-Windows-Installer
+          path: ${{ env.PROJECT_DIR }}/dist/*.exe
